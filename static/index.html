@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#050807">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NeuroSync">
+<link rel="manifest" href="/manifest.json">
+<title>NeuroSync V3.5.1 | App Neural Gestual</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+body { margin: 0; overflow: hidden; background: radial-gradient(circle at 50% 35%, #10231d 0%, #050807 45%, #020202 100%); color: #ffffff; font-family: 'Helvetica Neue', Arial, sans-serif; touch-action: none; }
+.canvas-container { position: relative; width: 100vw; height: 100vh; }
+video { display: none; }
+#video_canvas { position: absolute; inset:0; width: 100%; height: 100%; object-fit: cover; z-index: 1; filter: contrast(112%) saturate(106%) brightness(91%); image-rendering: auto; }
+#three_canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; mix-blend-mode: screen; filter: drop-shadow(0 0 10px rgba(16,185,129,.16)); }
+.ui-layer { position: absolute; z-index: 10; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 1.5rem; }
+.interactive-element { pointer-events: auto; }
+.glass-panel { background: linear-gradient(135deg, rgba(6, 20, 18, 0.58), rgba(15, 23, 42, 0.28)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 18px; box-shadow: 0 18px 60px rgba(0,0,0,.35), inset 0 0 40px rgba(16,185,129,.035); }
+.loader-line { width: 100px; height: 1px; background: rgba(255,255,255,0.2); position: relative; overflow: hidden; }
+.loader-line::after { content: ''; position: absolute; left: -50%; width: 50%; height: 100%; background: #ffffff; animation: slide 1.5s ease-in-out infinite; }
+@keyframes slide { 0% { left: -50%; } 100% { left: 100%; } }
+.label-hint { text-shadow: 0 2px 22px rgba(0,0,0,.95), 0 0 8px rgba(255,255,255,.35); }
+
+.scan-vignette { position:absolute; inset:0; z-index:3; pointer-events:none; background: radial-gradient(circle at 50% 48%, transparent 0 58%, rgba(0,0,0,.18) 78%, rgba(0,0,0,.46) 100%); }
+.scan-vignette::before { content:''; position:absolute; inset:12px; border:1px solid rgba(16,185,129,.16); border-radius:28px; box-shadow: inset 0 0 48px rgba(16,185,129,.055); }
+.neuro-card { position:absolute; right:.75rem; bottom:.75rem; width:min(360px, calc(100vw - 1.5rem)); z-index:12; pointer-events:none; padding:.78rem; opacity:.94; transform-origin:bottom right; text-shadow:0 2px 16px rgba(0,0,0,.95); }
+.kpi-row { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:.5rem; margin-top:.75rem; }
+.kpi { border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:.55rem .45rem; background:rgba(0,0,0,.18); }
+.gesture-chip { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem .55rem; border:1px solid rgba(16,185,129,.24); border-radius:999px; background:rgba(16,185,129,.10); color:#a7f3d0; }
+.pulse-dot { width:.4rem; height:.4rem; border-radius:99px; background:#10b981; box-shadow:0 0 18px #10b981; animation:pulse 1.4s ease-in-out infinite; }
+.control-button { pointer-events:auto; border:1px solid rgba(16,185,129,.28); background:rgba(16,185,129,.10); border-radius:999px; padding:.45rem .7rem; color:#d1fae5; }
+.control-button.listening { background:rgba(239,68,68,.18); border-color:rgba(239,68,68,.42); color:#fecaca; }
+.gesture-meter { height:3px; border-radius:99px; overflow:hidden; background:rgba(255,255,255,.08); }
+.gesture-meter > span { display:block; height:100%; width:35%; background:linear-gradient(90deg,#ef4444,#10b981,#22d3ee); transition:width .18s ease; }
+.neurosync-menu { position:absolute; top:.9rem; left:.75rem; width:min(360px, calc(100vw - 4.2rem)); max-width:360px; margin:0; transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .28s ease, box-shadow .28s ease; pointer-events:auto; will-change:transform; }
+.neurosync-menu.menu-collapsed { transform: translateX(calc(-100% - .85rem)); opacity:.18; box-shadow:none; }
+.neurosync-menu.menu-collapsed:hover { opacity:.42; }
+.menu-handle { position:absolute; left:calc(100% + .45rem); top:.75rem; width:2.55rem; height:2.55rem; display:grid; place-items:center; border:1px solid rgba(16,185,129,.32); border-radius:999px; background:rgba(3,7,18,.68); color:#a7f3d0; box-shadow:0 0 26px rgba(16,185,129,.18); backdrop-filter:blur(10px); pointer-events:auto; }
+.menu-handle span { display:block; transform:translateX(1px); font-size:1.25rem; line-height:1; }
+.menu-hint { font-size:9px; color:rgba(255,255,255,.38); letter-spacing:.16em; text-transform:uppercase; }
+@keyframes pulse { 0%,100%{opacity:.45; transform:scale(.9)} 50%{opacity:1; transform:scale(1.25)} }
+
+:root { --neuro-focus-blur: 0px; }
+body.v3-focus #video_canvas { filter: contrast(112%) saturate(108%) brightness(82%) blur(var(--neuro-focus-blur)); }
+.v3-product-badge { position:absolute; top:.85rem; right:.75rem; z-index:14; width:min(380px, calc(100vw - 1.5rem)); padding:.75rem; pointer-events:auto; }
+.category-grid { display:grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap:.45rem; margin-top:.55rem; }
+.category-btn { border:1px solid rgba(255,255,255,.10); background:rgba(255,255,255,.045); border-radius:12px; padding:.46rem .38rem; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:rgba(255,255,255,.72); transition:transform .22s ease,border-color .22s ease,background .22s ease; }
+.category-btn.active { transform:translateY(-1px); border-color:var(--cat-color); background:color-mix(in srgb, var(--cat-color) 22%, transparent); color:white; box-shadow:0 0 26px color-mix(in srgb, var(--cat-color) 28%, transparent); }
+.command-row { display:flex; gap:.45rem; margin-top:.55rem; }
+.command-row input { min-width:0; flex:1; border:1px solid rgba(255,255,255,.10); border-radius:999px; padding:.48rem .7rem; color:white; background:rgba(0,0,0,.28); font-size:11px; outline:none; }
+.command-row button { border:1px solid rgba(34,211,238,.28); border-radius:999px; padding:.48rem .72rem; color:#cffafe; background:rgba(34,211,238,.10); font-size:10px; letter-spacing:.12em; }
+.focus-reticle { position:absolute; left:50%; top:50%; width:min(54vw,310px); height:min(54vw,310px); transform:translate(-50%,-50%); border-radius:999px; border:1px solid rgba(255,255,255,.12); z-index:4; pointer-events:none; box-shadow:0 0 80px rgba(34,211,238,.08), inset 0 0 90px rgba(255,255,255,.035); opacity:.78; }
+.focus-reticle::before,.focus-reticle::after { content:''; position:absolute; inset:14%; border-radius:inherit; border:1px dashed rgba(167,243,208,.16); animation:v3Orbit 18s linear infinite; }
+.focus-reticle::after { inset:30%; animation-duration:11s; animation-direction:reverse; border-color:rgba(168,85,247,.18); }
+@keyframes v3Orbit { to { transform:rotate(360deg); } }
+.hand-status-card { position:absolute; left:.75rem; bottom:.75rem; z-index:13; width:min(315px, calc(100vw - 1.5rem)); padding:.72rem; pointer-events:none; }
+
+
+body::after { content:''; position:absolute; inset:-10%; pointer-events:none; z-index:5; background: radial-gradient(circle at 28% 18%, rgba(34,211,238,.11), transparent 24%), radial-gradient(circle at 72% 62%, rgba(168,85,247,.10), transparent 26%), linear-gradient(120deg, rgba(255,255,255,.035), transparent 38%, rgba(16,185,129,.035)); mix-blend-mode:screen; animation:v31Light 9s ease-in-out infinite alternate; }
+@keyframes v31Light { from { opacity:.54; transform:translate3d(-1%,0,0) scale(1); } to { opacity:.88; transform:translate3d(1%,-1%,0) scale(1.02); } }
+#three_canvas canvas { transform:translateZ(0); will-change:transform, filter; }
+body.v3-focus #three_canvas canvas { filter: drop-shadow(0 0 18px rgba(34,211,238,.18)) saturate(1.18) contrast(1.08); }
+.v31-side-panel { position:absolute; top:.75rem; right:.75rem; bottom:.75rem; width:min(430px, calc(100vw - 1.5rem)); z-index:18; pointer-events:auto; padding:1rem; transform:translateX(calc(100% + 1rem)); opacity:0; transition:transform .30s cubic-bezier(.22,1,.36,1), opacity .22s ease; overflow:auto; }
+.v31-side-panel.open { transform:translateX(0); opacity:1; }
+.v31-field { border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:.62rem; background:rgba(0,0,0,.22); }
+.v31-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin-top:.8rem; }
+.v31-action { border:1px solid rgba(34,211,238,.20); border-radius:14px; padding:.65rem .55rem; background:rgba(34,211,238,.08); color:#cffafe; font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+.v31-dashboard { position:absolute; left:50%; top:.75rem; transform:translateX(-50%); width:min(610px, calc(100vw - 1.5rem)); z-index:13; padding:.75rem; pointer-events:auto; }
+.v31-kpi-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.45rem; margin-top:.55rem; }
+.v31-kpi-tile { border:1px solid rgba(255,255,255,.08); border-radius:13px; padding:.52rem .42rem; background:linear-gradient(135deg, rgba(255,255,255,.07), rgba(0,0,0,.18)); text-align:center; }
+.v31-kpi-tile strong { display:block; font-size:1rem; color:#ecfeff; font-weight:600; }
+.commercial-claim { position:absolute; left:50%; bottom:1rem; transform:translateX(-50%); z-index:11; width:min(760px, calc(100vw - 1.5rem)); padding:.8rem 1rem; text-align:center; pointer-events:none; }
+.ambient-particles { position:absolute; inset:0; z-index:4; pointer-events:none; background-image: radial-gradient(circle, rgba(255,255,255,.22) 0 1px, transparent 1.5px), radial-gradient(circle, rgba(34,211,238,.18) 0 1px, transparent 1.5px); background-size: 82px 82px, 137px 137px; background-position: 0 0, 35px 22px; animation:v31Particles 28s linear infinite; opacity:.30; }
+@keyframes v31Particles { to { background-position: 260px -180px, -190px 240px; } }
+@media (max-width: 720px) { .v31-dashboard { top:auto; bottom:5.7rem; } .v31-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .v3-product-badge { width:min(330px, calc(100vw - 1.5rem)); } .commercial-claim { display:none; } }
+
+
+/* V3.3 fluidez + modo limpio */
+body.chrome-hidden .v3-product-badge,
+body.chrome-hidden .v31-dashboard,
+body.chrome-hidden .commercial-claim,
+body.chrome-hidden #detail_panel,
+body.chrome-hidden #handCard { opacity:0 !important; transform:translateY(-10px) scale(.98) !important; pointer-events:none !important; transition:opacity .18s ease, transform .18s ease; }
+body.chrome-hidden #hud { transform:translateX(calc(-100% - .85rem)) !important; opacity:.10 !important; }
+body.chrome-hidden .v31-side-panel { transform:translateX(calc(100% + 1rem)) !important; opacity:0 !important; pointer-events:none !important; }
+body.performance-mode .ambient-particles,
+body.performance-mode .focus-reticle::before,
+body.performance-mode .focus-reticle::after { animation:none !important; opacity:.12 !important; }
+body.performance-mode::after { animation:none !important; opacity:.32 !important; }
+.clean-toggle { position:absolute; right:.75rem; top:4.25rem; z-index:19; width:2.65rem; height:2.65rem; display:grid; place-items:center; border-radius:999px; border:1px solid rgba(34,211,238,.32); background:rgba(3,7,18,.70); color:#cffafe; box-shadow:0 0 28px rgba(34,211,238,.16); pointer-events:auto; backdrop-filter:blur(12px); }
+body.chrome-hidden .clean-toggle { opacity:.88 !important; transform:none !important; }
+.concept-label { pointer-events:none; }
+.fps-pill { position:absolute; right:.75rem; bottom:.75rem; z-index:20; border:1px solid rgba(255,255,255,.10); background:rgba(0,0,0,.38); color:rgba(255,255,255,.62); border-radius:999px; padding:.32rem .55rem; font-size:10px; letter-spacing:.12em; pointer-events:none; }
+
+/* V3.4 presentación, menús y mano más legible */
+.sync-story { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; margin-top:.62rem; }
+.sync-step { position:relative; overflow:hidden; border:1px solid rgba(34,211,238,.16); border-radius:14px; padding:.55rem .5rem; background:linear-gradient(135deg,rgba(34,211,238,.09),rgba(16,185,129,.045)); }
+.sync-step::after { content:''; position:absolute; left:-55%; top:0; width:45%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent); animation:syncSweep 3.2s ease-in-out infinite; }
+.sync-step strong { display:block; color:#ecfeff; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+.sync-step span { display:block; margin-top:.18rem; color:rgba(255,255,255,.54); font-size:9px; line-height:1.35; }
+.command-dock { display:grid; gap:.5rem; margin-top:.65rem; padding-top:.62rem; border-top:1px solid rgba(255,255,255,.09); }
+.command-presets { display:flex; gap:.38rem; flex-wrap:wrap; }
+.command-chip { border:1px solid rgba(34,211,238,.20); border-radius:999px; padding:.38rem .52rem; background:rgba(34,211,238,.08); color:#cffafe; font-size:9px; letter-spacing:.09em; text-transform:uppercase; }
+.command-chip:active, .command-row button:active, .category-btn:active { transform:scale(.98); }
+.command-row input:focus { border-color:rgba(34,211,238,.42); box-shadow:0 0 0 3px rgba(34,211,238,.09); }
+.dropdown-block { margin-top:.58rem; border:1px solid rgba(255,255,255,.09); border-radius:14px; overflow:hidden; background:rgba(0,0,0,.16); }
+.dropdown-block summary { cursor:pointer; list-style:none; padding:.55rem .65rem; color:#a7f3d0; font-size:10px; letter-spacing:.18em; text-transform:uppercase; }
+.dropdown-block summary::-webkit-details-marker { display:none; }
+.dropdown-panel { display:grid; gap:.42rem; padding:0 .65rem .65rem; color:rgba(255,255,255,.62); font-size:11px; line-height:1.45; }
+.dropdown-panel b { color:#ecfeff; font-weight:700; }
+.menu-section-title { color:rgba(167,243,208,.76); font-size:9px; letter-spacing:.20em; text-transform:uppercase; }
+.hand-guide { display:grid; grid-template-columns:auto 1fr; gap:.65rem; align-items:center; margin-top:.55rem; }
+.hand-icon { width:3.5rem; height:3.5rem; border-radius:1.2rem; display:grid; place-items:center; background:radial-gradient(circle at 50% 35%,rgba(34,211,238,.26),rgba(16,185,129,.06)); border:1px solid rgba(34,211,238,.22); box-shadow:0 0 32px rgba(34,211,238,.12); }
+.hand-icon svg { width:2.7rem; height:2.7rem; filter:drop-shadow(0 0 8px rgba(34,211,238,.55)); }
+.loading-sync-card { width:min(360px,calc(100vw - 2rem)); padding:1rem; text-align:center; }
+.sync-progress { height:5px; border-radius:99px; overflow:hidden; background:rgba(255,255,255,.10); margin-top:.8rem; }
+.sync-progress span { display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#22d3ee,#10b981,#a78bfa); animation:syncBar 2.1s cubic-bezier(.22,1,.36,1) infinite; }
+.start-sync-grid { display:grid; gap:.45rem; margin:1rem 0; }
+.start-sync-grid div { border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:.55rem .65rem; background:rgba(255,255,255,.035); color:rgba(255,255,255,.62); font-size:11px; text-align:left; }
+@keyframes syncSweep { 0%,55%{ transform:translateX(0); opacity:0;} 72%{ opacity:1;} 100%{ transform:translateX(360%); opacity:0;} }
+@keyframes syncBar { 0%{ width:0; transform:translateX(0);} 72%{ width:92%; } 100%{ width:100%; } }
+@media (max-width:720px){ .sync-story { grid-template-columns:1fr; } .v3-product-badge { max-height:48vh; overflow:auto; } .command-row { display:grid; grid-template-columns:1fr auto; } }
+
+
+
+/* V3.5 lógica app: dos barras laterales, loader de conexiones y mano no obstructiva */
+.install-button { border:1px solid rgba(16,185,129,.28); background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(34,211,238,.10)); border-radius:999px; padding:.55rem .75rem; color:#d1fae5; font-size:10px; letter-spacing:.14em; text-transform:uppercase; }
+.left-edge-zone,.right-edge-zone { position:absolute; top:18%; bottom:18%; width:18px; z-index:16; pointer-events:none; opacity:.35; }
+.left-edge-zone { left:0; background:linear-gradient(90deg,rgba(16,185,129,.55),transparent); }
+.right-edge-zone { right:0; background:linear-gradient(270deg,rgba(34,211,238,.55),transparent); }
+.right-neurosync-menu { position:absolute; top:.9rem; right:.75rem; bottom:.75rem; width:min(360px, calc(100vw - 4.2rem)); z-index:17; padding:.85rem; overflow:auto; transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .28s ease, box-shadow .28s ease; pointer-events:auto; }
+.right-neurosync-menu.menu-collapsed-right { transform: translateX(calc(100% + .85rem)); opacity:.18; box-shadow:none; }
+.right-menu-handle { position:absolute; right:calc(100% + .45rem); top:.75rem; width:2.55rem; height:2.55rem; display:grid; place-items:center; border:1px solid rgba(34,211,238,.32); border-radius:999px; background:rgba(3,7,18,.68); color:#cffafe; box-shadow:0 0 26px rgba(34,211,238,.18); backdrop-filter:blur(10px); pointer-events:auto; }
+.side-section { border:1px solid rgba(255,255,255,.09); border-radius:16px; padding:.68rem; background:rgba(0,0,0,.18); margin-top:.55rem; }
+.side-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; }
+.side-action { border:1px solid rgba(34,211,238,.20); border-radius:14px; padding:.62rem .5rem; background:rgba(34,211,238,.08); color:#cffafe; font-size:10px; letter-spacing:.10em; text-transform:uppercase; }
+.connection-console { display:grid; gap:.45rem; margin:1rem 0; text-align:left; }
+.connection-row { display:flex; align-items:center; justify-content:space-between; gap:.75rem; border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:.58rem .68rem; background:rgba(255,255,255,.035); font-size:11px; color:rgba(255,255,255,.65); }
+.connection-row .state { color:#fbbf24; font-weight:800; letter-spacing:.12em; }
+.connection-row.ok .state { color:#34d399; }
+.connection-row.fail .state { color:#f87171; }
+.start-command { margin-top:.7rem; border:1px solid rgba(34,211,238,.18); border-radius:14px; padding:.62rem; background:rgba(2,6,23,.55); color:#a7f3d0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10px; text-align:left; overflow:auto; }
+.hand-overlay-soft #video_canvas { opacity:.72; }
+.hand-overlay-soft #three_canvas { opacity:.96; }
+#handCard { left:50%; transform:translateX(-50%); bottom:.7rem; width:min(430px, calc(100vw - 1.5rem)); opacity:.82; }
+body.chrome-hidden .right-neurosync-menu { transform:translateX(calc(100% + .85rem)) !important; opacity:.10 !important; pointer-events:none !important; }
+@media (max-width:720px){ .right-neurosync-menu,.neurosync-menu{ width:min(330px, calc(100vw - 3.8rem)); max-height:76vh; } .v3-product-badge{ display:none; } .v31-dashboard{ display:none; } #handCard{ bottom:.45rem; padding:.55rem; } }
+
+</style>
+</head>
+<body>
+<div class="canvas-container">
+<video id="input_video" playsinline muted></video>
+<canvas id="video_canvas"></canvas>
+<div id="three_canvas"></div>
+<div class="scan-vignette"></div>
+<div id="focus_reticle" class="focus-reticle"></div>
+<div id="ambientParticles" class="ambient-particles"></div>
+<div class="left-edge-zone" aria-hidden="true"></div>
+<div class="right-edge-zone" aria-hidden="true"></div>
+<button id="btnCleanMode" class="clean-toggle" aria-label="Ocultar barras">◌</button>
+<div id="fpsPill" class="fps-pill">60 FPS</div>
+<div class="ui-layer">
+<div id="enterpriseDashboard" class="v31-dashboard glass-panel">
+  <div class="flex justify-between items-center gap-2">
+    <div>
+      <div class="text-[10px] tracking-[0.28em] text-emerald-200 uppercase">Modo empresa</div>
+      <div class="text-xs text-white/55">Clientes · Ventas · Proyectos · CRM · SII · IA · Automatizaciones</div>
+    </div>
+    <button id="btnEmpresa" class="control-button">EMPRESA</button>
+  </div>
+  <div id="enterpriseKpis" class="v31-kpi-grid"></div>
+</div>
+<div id="commercialClaim" class="commercial-claim glass-panel text-sm text-white/80">Un sistema operativo visual para gestionar negocios, clientes, automatizaciones y conocimiento desde un único entorno.</div>
+<div id="infoPanel" class="v31-side-panel glass-panel">
+  <div class="flex justify-between items-start gap-3 border-b border-white/10 pb-3">
+    <div>
+      <div id="panelCategory" class="text-[10px] tracking-[0.28em] text-cyan-200 uppercase">neurona</div>
+      <h2 id="panelTitle" class="text-xl font-light text-white mt-1">Selecciona una neurona</h2>
+      <div id="panelDate" class="text-[10px] text-white/40 tracking-widest uppercase mt-1">fecha</div>
+    </div>
+    <button id="btnCloseInfo" class="control-button">Cerrar</button>
+  </div>
+  <p id="panelDescription" class="text-sm text-white/75 leading-relaxed mt-3">Panel lateral empresarial listo.</p>
+  <div class="grid grid-cols-2 gap-2 mt-3 text-xs">
+    <div class="v31-field"><div class="text-white/35 uppercase text-[9px] tracking-widest">Estado</div><div id="panelStatus" class="text-emerald-200 mt-1">activo</div></div>
+    <div class="v31-field"><div class="text-white/35 uppercase text-[9px] tracking-widest">Prioridad</div><div id="panelPriority" class="text-amber-200 mt-1">normal</div></div>
+    <div class="v31-field"><div class="text-white/35 uppercase text-[9px] tracking-widest">Archivos</div><div id="panelFiles" class="text-white/70 mt-1 truncate">—</div></div>
+    <div class="v31-field"><div class="text-white/35 uppercase text-[9px] tracking-widest">Automatizaciones</div><div id="panelAutomations" class="text-violet-200 mt-1">—</div></div>
+  </div>
+  <div class="mt-4">
+    <div class="text-[10px] tracking-[0.22em] uppercase text-white/45">Acciones rápidas</div>
+    <div id="panelActions" class="v31-actions"></div>
+  </div>
+</div>
+<div id="v3Badge" class="v3-product-badge glass-panel">
+  <div class="flex justify-between items-center gap-2">
+    <div>
+      <div class="text-[10px] tracking-[0.28em] text-cyan-200 uppercase">NeuroSync V3.5.1</div>
+      <div class="text-xs text-white/65">Presentación de sincronización neuronal</div>
+    </div>
+    <div id="app_badge" class="text-[9px] tracking-widest text-emerald-200 uppercase border border-emerald-400/20 rounded-full px-2 py-1">PWA APP</div>
+  </div>
+  <div class="sync-story">
+    <div class="sync-step"><strong>01 Captura</strong><span>Lee notas, categorías y enlaces de la bóveda.</span></div>
+    <div class="sync-step"><strong>02 Sinapsis</strong><span>Convierte relaciones en conexiones visibles.</span></div>
+    <div class="sync-step"><strong>03 Control</strong><span>Mano y controles táctiles mueven el cerebro.</span></div>
+  </div>
+  <details class="dropdown-block" open>
+    <summary>Menú desplegable de categorías</summary>
+    <div class="dropdown-panel">
+      <span><b>Filtra rápido:</b> todo, clientes, proyectos, documentos, automatizaciones, IA y ventas.</span>
+      <div id="categoryLegend" class="category-grid"></div>
+    </div>
+  </details>
+  <details class="dropdown-block" open>
+    <summary>Menú táctil local</summary>
+    <div class="dropdown-panel">
+      <span><b>Escribe o toca:</b> mostrar ventas, modo fluido, mapa conceptual, ocultar barra o buscar una neurona. Solo control táctil/escrito.</span>
+      <div class="command-row">
+        <input id="localCommand" placeholder="Abrir clientes · Mostrar ventas · Buscar Luna Nails" autocomplete="off">
+        <button id="btnLocalCommand">EJECUTAR</button>
+      </div>
+      <div class="command-presets">
+        <button class="command-chip" data-command="Mostrar ventas">Ventas</button>
+        <button class="command-chip" data-command="Mostrar automatizaciones">Automat.</button>
+        <button class="command-chip" data-command="Mapa conceptual">Mapa</button>
+        <button class="command-chip" data-command="Modo fluido">Fluido</button>
+        <button class="command-chip" data-command="Ocultar barra">Limpio</button>
+      </div>
+    </div>
+  </details>
+</div>
+<div id="handCard" class="hand-status-card glass-panel hidden">
+  <div class="text-[10px] tracking-[0.24em] uppercase text-cyan-200">Mano holográfica activa</div>
+  <div class="hand-guide">
+    <div class="hand-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none"><path d="M18 35V18a5 5 0 0 1 10 0v14M28 32V12a5 5 0 0 1 10 0v20M38 33V17a5 5 0 0 1 10 0v23M18 35l-4-6a5 5 0 0 0-8 6l11 17c3 5 8 8 15 8h7c10 0 17-7 17-18V29a5 5 0 0 0-10 0v8" stroke="#cffafe" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="38" r="5" stroke="#10b981" stroke-width="2"/></svg>
+    </div>
+    <div id="handCommandText" class="text-xs text-white/68 leading-relaxed">Retículo en palma · pinch selecciona · mano abierta/cerrada zoom · no abre menús.</div>
+  </div>
+</div>
+<div id="hud" class="hidden glass-panel p-4 flex flex-col gap-2 neurosync-menu menu-collapsed">
+<button id="btnMenuToggle" class="menu-handle" aria-label="Mostrar u ocultar menú"><span id="menu_arrow">›</span></button>
+<div class="flex justify-between items-center border-b border-white/10 pb-2">
+<span class="text-xs tracking-[0.2em] text-white/60 uppercase">NeuroSync AR</span>
+<span class="flex items-center gap-2 text-[10px] tracking-widest text-emerald-400"><div class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></div> REST EN LÍNEA</span>
+</div>
+<div id="data_reader" class="min-h-[70px] flex flex-col justify-center">
+<div class="text-[10px] text-white/40 tracking-widest mb-1 uppercase" id="target_title">LECTURA EN ESPERA</div>
+<div class="text-xs text-white/80 font-light leading-relaxed" id="target_snippet">Apunta el centro de tu mano hacia un nodo para leer su contenido. Pellizca para rotar el mapa.</div>
+</div>
+<div class="flex justify-between text-[10px] text-white/40 tracking-widest uppercase pt-2 border-t border-white/10"><span id="node_count">0 nodos</span><span id="edge_count">0 nexos</span></div>
+<div class="flex justify-between items-center text-[10px] text-white/45 tracking-widest uppercase"><span id="gesture_state" class="gesture-chip"><span class="pulse-dot"></span> GESTO: ESPERA</span><span id="camera_state">CAM · STANDBY</span></div>
+<div class="gesture-meter"><span id="gesture_meter_fill"></span></div>
+<div class="flex justify-between items-center text-[10px] text-white/45 tracking-widest uppercase gap-2">
+  <span id="command_state" class="truncate">control táctil: desliza derecha/izquierda o usa comandos escritos</span>
+</div>
+<div class="command-dock">
+  <div class="menu-section-title">Comandos rápidos</div>
+  <div class="command-presets">
+    <button class="command-chip" data-command="Mostrar proyectos">Proyectos</button>
+    <button class="command-chip" data-command="Mostrar documentos">Docs</button>
+    <button class="command-chip" data-command="Acercar">Acercar</button>
+    <button class="command-chip" data-command="Alejar">Alejar</button>
+    <button class="command-chip" data-command="Volver">Volver</button>
+  </div>
+</div>
+<div class="menu-hint">Solo botón o swipe del borde · la mano no abre menús</div>
+</div>
+<aside id="rightMenu" class="right-neurosync-menu glass-panel menu-collapsed-right" aria-label="Menú derecho de acciones">
+  <button id="btnRightMenuToggle" class="right-menu-handle" aria-label="Mostrar u ocultar menú derecho"><span id="right_menu_arrow">‹</span></button>
+  <div class="flex justify-between items-center border-b border-white/10 pb-2">
+    <div><span class="text-xs tracking-[0.2em] text-cyan-200 uppercase">Acciones</span><div class="text-[10px] text-white/45">Desliza desde la derecha hacia la izquierda</div></div>
+    <button id="btnInstallApp" class="install-button">Instalar</button>
+  </div>
+  <div class="side-section">
+    <div class="menu-section-title">Vista</div>
+    <div class="side-grid mt-2">
+      <button class="side-action" data-command="Modo fluido">Fluido</button>
+      <button class="side-action" data-command="Mapa conceptual">Mapa</button>
+      <button class="side-action" data-command="Acercar">Acercar</button>
+      <button class="side-action" data-command="Alejar">Alejar</button>
+    </div>
+  </div>
+  <div class="side-section">
+    <div class="menu-section-title">Categorías</div>
+    <div class="side-grid mt-2">
+      <button class="side-action" data-cat="clientes">Clientes</button>
+      <button class="side-action" data-cat="ventas">Ventas</button>
+      <button class="side-action" data-cat="proyectos">Proyectos</button>
+      <button class="side-action" data-cat="automatizaciones">Automat.</button>
+    </div>
+  </div>
+  <div class="side-section">
+    <div class="menu-section-title">App móvil</div>
+    <p class="text-xs text-white/55 leading-relaxed mt-2">Instalable como PWA. Si el botón no aparece, usa el menú de Chrome: “Agregar a pantalla principal”.</p>
+    <div id="installState" class="text-[10px] tracking-widest text-emerald-200 uppercase mt-2">manifest listo</div>
+  </div>
+</aside>
+<div id="startScreen" class="absolute inset-0 bg-[#050505] flex flex-col items-center justify-center interactive-element z-50 p-6 transition-opacity duration-700">
+<div class="text-center max-w-xs">
+<h1 class="text-2xl font-light tracking-[0.3em] mb-5 text-white">NEUROSYNC</h1>
+<p class="text-xs text-white/50 mb-4 font-light tracking-wide leading-relaxed">Sincroniza tu bóveda como un cerebro visual: captura notas, crea sinapsis y controla el mapa con mano y barras táctiles.</p>
+<div id="connectionConsole" class="connection-console">
+  <div id="checkServer" class="connection-row"><span>Servidor FastAPI</span><span class="state">WAIT</span></div>
+  <div id="checkGraph" class="connection-row"><span>Grafo de bóveda</span><span class="state">WAIT</span></div>
+  <div id="checkCamera" class="connection-row"><span>Cámara / mano</span><span class="state">WAIT</span></div>
+  <div id="checkPwa" class="connection-row"><span>PWA instalable</span><span class="state">WAIT</span></div>
+</div>
+<div class="start-command">$ bash /data/user/0/com.hermesagent.android/files/home/FabrickAgentVault/activar_neurosync_ar.sh</div>
+<div id="api_status" class="text-[10px] text-white/40 mb-6 tracking-widest uppercase">verificando api local…</div>
+<button id="btnStart" class="w-full glass-panel text-white tracking-[0.2em] text-xs py-4 hover:bg-white/10 transition duration-300">INICIAR SINCRONIZACIÓN</button>
+<p class="mt-5 text-[10px] text-white/35 leading-relaxed">Abre desde http://127.0.0.1:8765 para que Chrome permita la cámara.</p>
+</div>
+</div>
+<div id="detail_panel" class="neuro-card glass-panel hidden">
+<div class="flex justify-between items-start gap-3">
+  <div>
+    <div class="text-[10px] tracking-[0.28em] text-emerald-300 uppercase mb-1">neurona seleccionada</div>
+    <div id="detail_title" class="text-lg font-light tracking-wide text-white">Sin selección</div>
+  </div>
+  <div id="detail_badge" class="text-[10px] px-2 py-1 rounded-full border border-emerald-400/25 text-emerald-200 bg-emerald-400/10 uppercase">pinch</div>
+</div>
+<div id="detail_text" class="mt-3 text-xs leading-relaxed text-white/78 max-h-28 overflow-hidden">Pellizca sobre un punto neuronal para abrir su lectura conceptual.</div>
+<div class="kpi-row text-center text-[10px] uppercase tracking-widest text-white/50">
+  <div class="kpi"><div id="detail_links" class="text-emerald-200 text-sm">0</div><div>sinapsis</div></div>
+  <div class="kpi"><div id="detail_path" class="text-emerald-200 text-sm truncate">bóveda</div><div>ruta</div></div>
+  <div class="kpi"><div id="detail_mode" class="text-emerald-200 text-sm">AR</div><div>modo</div></div>
+</div>
+</div>
+<div id="loadingScreen" class="absolute inset-0 bg-[#050505] flex flex-col items-center justify-center hidden z-40">
+<div class="loading-sync-card glass-panel">
+  <div class="text-[10px] tracking-[0.3em] text-cyan-200 mb-3 uppercase">Sincronizando neuronas</div>
+  <div class="text-sm text-white/72 leading-relaxed">Conectando servidor, grafo, PWA, cámara y escáner de mano.</div>
+  <div class="sync-progress"><span></span></div>
+  <div class="mt-3 text-[10px] tracking-widest text-white/38 uppercase"><span id="loadingDetail">preparando sinapsis visuales…</span></div>
+</div>
+</div>
+</div>
+</div>
+<script>
+let BOVEDA_DATA = [];
+let EDGES = [];
+let CATEGORY_META = {};
+let activeCategory = 'all';
+let categoryOrder = ['all','clientes','proyectos','documentos','automatizaciones','ia_local','ventas'];
+let categoryCooldownAt = 0;
+let cameraZTarget = 12.5;
+let synapseSparks = [];
+let ENTERPRISE_DASHBOARD = {};
+let adaptiveQuality = { dpr: Math.min(window.devicePixelRatio || 1, 1.35), frameSkip: 0, lastFrame: performance.now(), fps: 60, cameraEvery: 2, cameraTick: 0, quality: 'balanced' };
+let chromeHidden = false;
+let conceptualMode = true;
+let lastHudUpdateAt = 0;
+let conceptGroup = null;
+let scene, camera, renderer, brainGroup;
+let neurons = [];
+let nodeMeshes = neurons, nodeByTitle = new Map(), activeMesh = null;
+const raycaster = new THREE.Raycaster();
+let canvasCtx = document.getElementById('video_canvas').getContext('2d');
+const video = document.getElementById('input_video');
+const videoCanvas = document.getElementById('video_canvas');
+const threeHost = document.getElementById('three_canvas');
+const btnStart = document.getElementById('btnStart');
+const startScreen = document.getElementById('startScreen');
+const loadingScreen = document.getElementById('loadingScreen');
+const hud = document.getElementById('hud');
+const apiStatus = document.getElementById('api_status');
+const targetTitle = document.getElementById('target_title');
+const targetSnippet = document.getElementById('target_snippet');
+const commandState = document.getElementById('command_state');
+let targetRotation = { x: -0.08, y: 0.25 }, lastPinch = null;
+let estadoGestos = { isDragging: false, lastRotX: 0, lastRotY: 0 };
+let frameLoopStarted = false;
+let mediaPipeBusy = false;
+let mediaPipeTimeouts = 0;
+let mediaPipeHands = null;
+let selectedMesh = null;
+let selectedTitle = null;
+let lastSelectionAt = 0;
+let lastPalmForGesture = null;
+const noteDetailsCache = new Map();
+let menuHideTimer = null;
+let menuVisible = false;
+let lastMenuGestureAt = 0;
+let touchStartX = 0;
+let touchStartY = 0;
+let lastGestureType = 'GESTO: ESPERA';
+let gestureStability = 0;
+let brainScaleTarget = 0.58;
+const BRAIN_SCALE_MIN = 0.28;
+const BRAIN_SCALE_MAX = 3.2;
+const HAND_LINES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+const HAND_CONNECTIONS = HAND_LINES;
+const FINGERTIPS = [4,8,12,16,20];
+
+const CATEGORY_STYLE = {
+  all: { label: 'Todo', color: '#e5e7eb', hex: 0xe5e7eb },
+  clientes: { label: 'Clientes', color: '#1D4ED8', hex: 0x1D4ED8 },
+  proyectos: { label: 'Proyectos', color: '#10B981', hex: 0x10B981 },
+  documentos: { label: 'Docs', color: '#FACC15', hex: 0xFACC15 },
+  automatizaciones: { label: 'Automat.', color: '#A855F7', hex: 0xA855F7 },
+  ia_local: { label: 'IA Local', color: '#EF4444', hex: 0xEF4444 },
+  ventas: { label: 'Ventas', color: '#F97316', hex: 0xF97316 },
+};
+
+async function loadGraph() {
+  const res = await fetch('/api/vault-graph', { cache: 'no-store' });
+  if (!res.ok) throw new Error('API vault-graph no disponible');
+  const graph = await res.json();
+  BOVEDA_DATA = graph.nodes || [];
+  EDGES = graph.edges || [];
+  CATEGORY_META = graph.categories || {};
+  ENTERPRISE_DASHBOARD = graph.enterprise_dashboard || {};
+  document.getElementById('node_count').textContent = `${graph.node_count || 0} nodos`;
+  document.getElementById('edge_count').textContent = `${graph.edge_count || 0} nexos`;
+  apiStatus.textContent = `api ok · ${graph.node_count || 0} notas · ${graph.edge_count || 0} conexiones`;
+  renderCategoryLegend();
+  renderEnterpriseDashboard();
+  updateConnectionRow('checkGraph', true, `${graph.node_count || 0} notas`);
+}
+
+
+function renderCategoryLegend() {
+  const host = document.getElementById('categoryLegend');
+  if (!host) return;
+  host.innerHTML = categoryOrder.map(key => {
+    const meta = CATEGORY_STYLE[key] || CATEGORY_STYLE.all;
+    const count = key === 'all' ? BOVEDA_DATA.length : (CATEGORY_META[key] || 0);
+    return `<button class="category-btn ${activeCategory === key ? 'active' : ''}" style="--cat-color:${meta.color}" data-cat="${key}">${meta.label}<br><span class="text-white/40">${count}</span></button>`;
+  }).join('');
+  host.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => aplicarFiltroCategoria(btn.dataset.cat)));
+}
+
+function renderEnterpriseDashboard() {
+  const host = document.getElementById('enterpriseKpis');
+  if (!host) return;
+  const keys = ['clientes','ventas','proyectos','tareas','facturacion','crm','sii','documentos','ia','automatizaciones'];
+  host.innerHTML = keys.map(k => `<div class="v31-kpi-tile"><strong>${ENTERPRISE_DASHBOARD[k] ?? 0}</strong><span class="text-[9px] uppercase tracking-widest text-white/45">${k}</span></div>`).join('');
+}
+
+function closeInfoPanel() {
+  const panel = document.getElementById('infoPanel');
+  if (panel) panel.classList.remove('open');
+  selectedMesh = null;
+  cameraZTarget = 12.5;
+}
+
+function openInfoPanel(note) {
+  const panel = document.getElementById('infoPanel');
+  if (!panel || !note) return;
+  panel.classList.add('open');
+  document.getElementById('panelCategory').textContent = note.category_label || 'neurona';
+  document.getElementById('panelTitle').textContent = note.title || 'Sin título';
+  document.getElementById('panelDate').textContent = note.modified_iso || 'fecha no disponible';
+  document.getElementById('panelDescription').textContent = note.description || note.snippet || 'Sin descripción visible.';
+  document.getElementById('panelStatus').textContent = note.status || 'activo';
+  document.getElementById('panelPriority').textContent = note.priority || 'normal';
+  document.getElementById('panelFiles').textContent = (note.files || [note.path || '—']).join(', ');
+  document.getElementById('panelAutomations').textContent = (note.automations && note.automations.length ? note.automations.join(', ') : 'sin automatización directa');
+  const actions = note.quick_actions || [];
+  document.getElementById('panelActions').innerHTML = actions.map(a => `<button class="v31-action" data-action="${a.id}">${a.label}</button>`).join('');
+  document.querySelectorAll('#panelActions .v31-action').forEach(btn => btn.addEventListener('click', () => ejecutarAccionRapida(btn.dataset.action)));
+}
+
+function ejecutarAccionRapida(action) {
+  const map = {
+    create_task: 'Crear tarea', open_whatsapp: 'Abrir WhatsApp', show_automations: 'Mostrar automatizaciones',
+    back: 'Volver', close_panel: 'Cerrar panel', create_quote: 'Crear cotización', crm_followup: 'Seguimiento CRM', run_automation: 'Ejecutar automatización'
+  };
+  ejecutarComandoLocal(map[action] || action || 'Volver');
+}
+
+function toggleEnterpriseMode() {
+  aplicarFiltroCategoria(activeCategory === 'all' ? 'clientes' : 'all');
+  targetTitle.innerText = 'MODO EMPRESA';
+  targetSnippet.innerText = ENTERPRISE_DASHBOARD.commercial_message || 'Segundo cerebro digital empresarial.';
+}
+
+function aplicarFiltroCategoria(cat='all') {
+  activeCategory = cat || 'all';
+  renderCategoryLegend();
+  renderEnterpriseDashboard();
+  const meta = CATEGORY_STYLE[activeCategory] || CATEGORY_STYLE.all;
+  targetTitle.innerText = activeCategory === 'all' ? 'TODAS LAS NEURONAS' : `CATEGORÍA · ${meta.label}`;
+  targetSnippet.innerText = activeCategory === 'all' ? 'Vista completa del sistema operativo visual.' : `Filtro comercial activo: ${meta.label}. Di o escribe “mostrar ${meta.label}”.`;
+  nodeMeshes.forEach(mesh => {
+    const visible = activeCategory === 'all' || mesh.userData.note.category === activeCategory;
+    mesh.userData.categoryVisible = visible;
+    mesh.visible = true;
+  });
+}
+
+function siguienteCategoriaPorGesto() {
+  const now = performance.now();
+  if (now - categoryCooldownAt < 1400) return;
+  categoryCooldownAt = now;
+  const idx = categoryOrder.indexOf(activeCategory);
+  aplicarFiltroCategoria(categoryOrder[(idx + 1) % categoryOrder.length]);
+  actualizarHUDGesto('DOS DEDOS · CATEGORÍA', 'GESTO · FILTRO');
+}
+
+function updateConnectionRow(id, ok, label=null) {
+  const row = document.getElementById(id);
+  if (!row) return;
+  row.classList.remove('ok','fail');
+  row.classList.add(ok ? 'ok' : 'fail');
+  const state = row.querySelector('.state');
+  if (state) state.textContent = label || (ok ? 'OK' : 'FALLO');
+}
+
+function updateLoadingDetail(text) {
+  const el = document.getElementById('loadingDetail');
+  if (el) el.textContent = text;
+  if (apiStatus) apiStatus.textContent = text;
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, adaptiveQuality.dpr || 1.25);
+  videoCanvas.width = Math.floor(innerWidth * dpr);
+  videoCanvas.height = Math.floor(innerHeight * dpr);
+  videoCanvas.style.width = innerWidth + 'px';
+  videoCanvas.style.height = innerHeight + 'px';
+  if (renderer) renderer.setSize(innerWidth, innerHeight);
+  if (camera) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+}
+
+function nodePosition(i, total) {
+  const t = i / Math.max(1, total - 1);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const theta = i * golden;
+
+  // Silueta determinística tipo cabeza/cerebro: cráneo alto, lóbulos laterales y centro dividido.
+  const y = 1 - 2 * t;
+  const cranium = Math.sqrt(Math.max(0, 1 - Math.pow(y * 0.92, 2)));
+  const side = Math.cos(theta) >= 0 ? 1 : -1;
+  const lobeWidth = 3.15 * cranium + 0.32 * Math.sin(theta * 2.1);
+  const cleft = 0.28 + 0.30 * (1 - Math.abs(y));
+  const x = side * cleft + Math.cos(theta) * lobeWidth;
+  const yy = y * 2.95 + Math.sin(theta * 1.37) * 0.16;
+  const zDepth = (0.65 + 1.75 * cranium) * Math.sin(theta) + Math.cos(theta * 0.7) * 0.20;
+
+  return new THREE.Vector3(x, yy, zDepth);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r); ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+}
+
+// Función para crear texto flotante 2D (Sprites)
+function crearTextoFlotante(texto, colorHex = '#ffffff') {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 640;
+  canvas.height = 160;
+
+  const color = String(colorHex).startsWith('0x') ? String(colorHex).replace('0x', '#') : String(colorHex || '#ffffff');
+  const safeText = String(texto || 'Nota').slice(0, 42).toUpperCase();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '900 34px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,1)';
+  ctx.shadowBlur = 26;
+  ctx.fillStyle = 'rgba(0,0,0,0.72)';
+  roundRect(ctx, 24, 34, 592, 92, 24);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.98)';
+  ctx.strokeText(safeText, 320, 80);
+  ctx.fillStyle = color;
+  ctx.fillText(safeText, 320, 80);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  const spriteMat = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(2.75, 0.68, 1);
+  return sprite;
+}
+
+function makeLabelSprite(title) {
+  return crearTextoFlotante(title, '#ffffff');
+}
+
+function initThreeJS() {
+  const container = document.getElementById('three_canvas');
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.z = 12.5;
+  cameraZTarget = 12.5;
+  const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isMobile, powerPreference: 'high-performance', precision: isMobile ? 'mediump' : 'highp' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  adaptiveQuality.dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : 1.6);
+  renderer.setPixelRatio(adaptiveQuality.dpr);
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+  nodeMeshes.length = 0;
+  nodeByTitle.clear();
+  brainGroup = new THREE.Group();
+  brainGroup.scale.setScalar(brainScaleTarget);
+  scene.add(brainGroup);
+
+  // Luces suaves
+  scene.add(new THREE.AmbientLight(0x4b5563, 0.7));
+  const pLight = new THREE.PointLight(0xffffff, 1, 100);
+  pLight.position.set(5, 5, 5);
+  scene.add(pLight);
+
+  construirNodosYLineas();
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+  resize();
+  animateThreeJS();
+}
+
+function initThree() {
+  initThreeJS();
+}
+
+function construirNodosYLineas() {
+  const neuronGeo = new THREE.SphereGeometry(0.115, 18, 14);
+  const auraGeo = new THREE.SphereGeometry(0.265, 18, 14);
+  const ringGeo = new THREE.TorusGeometry(0.22, 0.006, 6, 28);
+  synapseSparks = [];
+  const mapaNodos = {};
+  // 1. Nodos: núcleo brillante + aura translúcida + etiqueta flotante.
+  BOVEDA_DATA.forEach((nota, index) => {
+    const paleta = [0x22d3ee, 0x10b981, 0xa78bfa, 0x60a5fa, 0xf472b6, 0xfacc15];
+    const colorNodo = nota.color || CATEGORY_STYLE[nota.category]?.hex || paleta[index % paleta.length];
+    const material = new THREE.MeshPhongMaterial({
+      color: colorNodo,
+      emissive: colorNodo,
+      emissiveIntensity: 0.62,
+      shininess: 88,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const mesh = new THREE.Mesh(neuronGeo, material);
+
+    // Distribución orgánica tipo hemisferios cerebrales, determinística.
+    const pos = nodePosition(index, BOVEDA_DATA.length);
+    const breathe = 1 + Math.sin(index * 1.73) * 0.05;
+    mesh.position.copy(pos.multiplyScalar(breathe));
+    mesh.userData = { note: nota, title: nota.title, snippet: nota.snippet, baseColor: colorNodo, aura: null, ring: null, energyPhase: index * 0.61, categoryVisible: true };
+
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: colorNodo,
+      transparent: true,
+      opacity: 0.13,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const aura = new THREE.Mesh(auraGeo, auraMat);
+    aura.userData = { isAura: true };
+    mesh.userData.aura = aura;
+    mesh.add(aura);
+    const ringMat = new THREE.MeshBasicMaterial({ color: colorNodo, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    mesh.userData.ring = ring;
+    mesh.add(ring);
+    const dotGeo = new THREE.SphereGeometry(0.025, 12, 12);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending });
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    dot.userData = { activityDot: true, orbit: 0.24, phase: index * 0.43 };
+    mesh.userData.activityDot = dot;
+    mesh.add(dot);
+
+    brainGroup.add(mesh);
+    neurons.push(mesh);
+    nodeByTitle.set(nota.title, mesh);
+    mapaNodos[nota.title.toLowerCase()] = index;
+
+    const sprite = crearTextoFlotante(nota.title, '#e5ffff');
+    sprite.position.set(0, 0.28, 0);
+    sprite.material.opacity = 0.62;
+    sprite.userData = { isLabel: true };
+    mesh.add(sprite);
+  });
+
+  // 2. Sinapsis con líneas sutiles + transferencia animada de información.
+  const conexiones = [];
+  const edgePairs = [];
+  const edgeSeen = new Set();
+  const addEdgePair = (origenIdx, destinoIdx) => {
+    if (origenIdx === undefined || destinoIdx === undefined || origenIdx === destinoIdx) return;
+    const key = [Math.min(origenIdx, destinoIdx), Math.max(origenIdx, destinoIdx)].join(':');
+    if (edgeSeen.has(key)) return;
+    edgeSeen.add(key);
+    conexiones.push(neurons[origenIdx].position, neurons[destinoIdx].position);
+    edgePairs.push({ a: neurons[origenIdx].position.clone(), b: neurons[destinoIdx].position.clone(), seed: edgePairs.length });
+  };
+  BOVEDA_DATA.forEach((nota, origenIdx) => {
+    (nota.links || []).forEach(linkName => addEdgePair(origenIdx, mapaNodos[String(linkName).toLowerCase()]));
+  });
+  EDGES.forEach(edge => addEdgePair(mapaNodos[String(edge.source).toLowerCase()], mapaNodos[String(edge.target).toLowerCase()]));
+
+  if (conexiones.length > 0) {
+    const linesGeo = new THREE.BufferGeometry().setFromPoints(conexiones);
+    const linesMat = new THREE.LineBasicMaterial({ color: 0x9ffaff, transparent: true, opacity: 0.16, linewidth: 1 });
+    brainGroup.add(new THREE.LineSegments(linesGeo, linesMat));
+    const sparkGeo = new THREE.SphereGeometry(0.024, 8, 6);
+    const maxSparks = Math.min(56, edgePairs.length);
+    for (let i = 0; i < maxSparks; i++) {
+      const pair = edgePairs[i % edgePairs.length];
+      const sparkMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false });
+      const spark = new THREE.Mesh(sparkGeo, sparkMat);
+      spark.userData = { pair, offset: (i / Math.max(1, maxSparks)) % 1, speed: 0.16 + ((i % 7) * 0.018) };
+      synapseSparks.push(spark);
+      brainGroup.add(spark);
+    }
+  }
+  crearContornoCabezaCerebro();
+  crearMapaConceptualCategoria();
+}
+
+function crearContornoCabezaCerebro() {
+  if (!brainGroup || !THREE) return;
+  const makeLine = (points, color=0x67e8f9, opacity=0.18, loop=false) => {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, linewidth: 1 });
+    const line = loop ? new THREE.LineLoop(geo, mat) : new THREE.Line(geo, mat);
+    line.userData = { isHeadContour: true, contourV34: true };
+    brainGroup.add(line);
+    return line;
+  };
+
+  const skull = [];
+  for (let i = 0; i < 160; i++) {
+    const a = (i / 160) * Math.PI * 2;
+    const upper = Math.sin(a) > 0 ? 1.10 : 0.82;
+    const x = Math.cos(a) * 3.95 * (0.92 + Math.max(0, Math.sin(a)) * 0.10);
+    const y = Math.sin(a) * 3.25 * upper - 0.34;
+    const z = Math.sin(a * 1.7) * 0.16;
+    skull.push(new THREE.Vector3(x, y, z));
+  }
+  makeLine(skull, 0x67e8f9, 0.16, true);
+
+  const neuralArcA = [], neuralArcB = [], bridge = [];
+  for (let i = 0; i < 96; i++) {
+    const t = i / 95;
+    const y = -2.2 + t * 4.7;
+    neuralArcA.push(new THREE.Vector3(-1.55 + Math.sin(t * Math.PI * 3) * 0.32, y, 0.18));
+    neuralArcB.push(new THREE.Vector3(1.55 + Math.cos(t * Math.PI * 3) * 0.32, y, 0.18));
+    bridge.push(new THREE.Vector3(Math.sin(t * Math.PI * 8) * 0.18, y, 0.26));
+  }
+  makeLine(neuralArcA, 0x22d3ee, 0.13, false);
+  makeLine(neuralArcB, 0xa78bfa, 0.13, false);
+  makeLine(bridge, 0xffffff, 0.10, false);
+}
+
+function crearMapaConceptualCategoria() {
+  if (!brainGroup) return;
+  const makeLoop = (points, color=0xa7f3d0, opacity=0.18) => {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, linewidth: 1 });
+    const line = new THREE.LineLoop(geo, mat);
+    line.userData = { isHeadContour: true };
+    brainGroup.add(line);
+    return line;
+  };
+
+  const head = [];
+  for (let i = 0; i < 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    const y = Math.sin(a) * 3.28 - 0.12;
+    const cranium = 1 - 0.13 * Math.max(0, -Math.sin(a));
+    const x = Math.cos(a) * 3.75 * cranium;
+    const z = Math.sin(a * 0.5) * 0.20;
+    head.push(new THREE.Vector3(x, y, z));
+  }
+  makeLoop(head, 0xd9f99d, 0.16);
+
+  const leftLobe = [], rightLobe = [], midline = [];
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    leftLobe.push(new THREE.Vector3(-1.72 + Math.cos(a) * 1.86, Math.sin(a) * 2.55 + 0.12, Math.sin(a * 2) * 0.18));
+    rightLobe.push(new THREE.Vector3(1.72 + Math.cos(a) * 1.86, Math.sin(a) * 2.55 + 0.12, Math.sin(a * 2) * 0.18));
+  }
+  for (let i = 0; i < 80; i++) {
+    const y = -2.62 + i * (5.24 / 79);
+    midline.push(new THREE.Vector3(Math.sin(i * 0.33) * 0.11, y, 0.08));
+  }
+  makeLoop(leftLobe, 0x67e8f9, 0.12);
+  makeLoop(rightLobe, 0xc4b5fd, 0.12);
+  const midGeo = new THREE.BufferGeometry().setFromPoints(midline);
+  const midMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14, linewidth: 1 });
+  brainGroup.add(new THREE.Line(midGeo, midMat));
+}
+
+function animateThreeJS() {
+  requestAnimationFrame(animateThreeJS);
+  if (!renderer || !brainGroup) return;
+  brainGroup.rotation.x += (targetRotation.x - brainGroup.rotation.x) * .14;
+  brainGroup.rotation.y += (targetRotation.y - brainGroup.rotation.y) * .14;
+  if (camera) camera.position.z += (cameraZTarget - camera.position.z) * 0.22;
+  const s = brainGroup.scale.x + (brainScaleTarget - brainGroup.scale.x) * 0.16;
+  brainGroup.scale.setScalar(s);
+  // Rotación pasiva super lenta si no estás arrastrando
+  if (!estadoGestos.isDragging) {
+    brainGroup.rotation.y += 0.00055;
+    brainGroup.rotation.x += 0.00022;
+  }
+  const nowFrame = performance.now();
+  adaptiveQuality.fps = adaptiveQuality.fps * 0.94 + (1000 / Math.max(1, nowFrame - adaptiveQuality.lastFrame)) * 0.06;
+  adaptiveQuality.lastFrame = nowFrame;
+  if (renderer && adaptiveQuality.fps < 48 && adaptiveQuality.dpr > 0.95) { adaptiveQuality.dpr = Math.max(0.9, adaptiveQuality.dpr - 0.04); renderer.setPixelRatio(adaptiveQuality.dpr); document.body.classList.add('performance-mode'); }
+  else if (renderer && adaptiveQuality.fps > 57 && adaptiveQuality.dpr < Math.min(window.devicePixelRatio || 1, 1.35)) { adaptiveQuality.dpr += 0.01; renderer.setPixelRatio(adaptiveQuality.dpr); }
+  const fpsPill = document.getElementById('fpsPill'); if (fpsPill && Math.random() < 0.05) fpsPill.textContent = `${Math.round(adaptiveQuality.fps)} FPS`;
+  const t = performance.now() * 0.001;
+  nodeMeshes.forEach((mesh, idx) => {
+    const active = mesh === activeMesh;
+    const selected = mesh === selectedMesh;
+    const categoryVisible = activeCategory === 'all' || mesh.userData.note.category === activeCategory;
+    const focusMode = !!selectedMesh && !selected;
+    const pulse = 1 + Math.sin(t * 1.35 + mesh.userData.energyPhase) * 0.075;
+    const target = (selected ? 2.55 : (active ? 1.82 : categoryVisible ? 1.04 : 0.68)) * pulse;
+    mesh.scale.setScalar(mesh.scale.x + (target - mesh.scale.x) * 0.18);
+    if (mesh.material && mesh.material.emissiveIntensity !== undefined) {
+      mesh.material.emissiveIntensity = selected ? 1.45 : (active ? 1.02 : categoryVisible ? 0.46 + Math.sin(t * 1.4 + idx) * 0.10 : 0.10);
+      mesh.material.opacity = selected ? 1.0 : (active ? 0.98 : focusMode ? 0.11 : categoryVisible ? 0.82 : 0.14);
+    }
+    const aura = mesh.userData && mesh.userData.aura;
+    if (aura && aura.material) {
+      aura.material.opacity = selected ? 0.40 : (active ? 0.28 : focusMode ? 0.025 : categoryVisible ? 0.12 + Math.sin(t * 1.7 + idx) * 0.04 : 0.02);
+      aura.scale.setScalar(selected ? 1.62 : (active ? 1.32 : 1.0 + Math.sin(t + idx) * 0.10));
+    }
+    const ring = mesh.userData && mesh.userData.ring;
+    if (ring) { ring.rotation.z += 0.012 + (idx % 5) * 0.002; if (ring.material) ring.material.opacity = selected ? 0.72 : active ? 0.48 : categoryVisible ? 0.24 : 0.04; }
+    const dot = mesh.userData && mesh.userData.activityDot;
+    if (dot) { const a = t * 1.9 + dot.userData.phase; dot.position.set(Math.cos(a) * dot.userData.orbit, Math.sin(a) * dot.userData.orbit, Math.sin(a*0.7) * 0.045); if (dot.material) dot.material.opacity = categoryVisible ? 0.86 : 0.10; }
+    mesh.children.forEach(ch => { if (ch.userData && ch.userData.isLabel && ch.material) ch.material.opacity = selected ? 0.96 : active ? 0.86 : categoryVisible && !selectedMesh ? 0.48 : 0.12; });
+  });
+  if (conceptGroup) conceptGroup.children.forEach((obj, i) => { if (obj.userData && obj.userData.conceptRing) { obj.rotation.z += 0.006; if (obj.material) obj.material.opacity = conceptualMode ? 0.16 + Math.sin(t + i) * 0.045 : 0.04; } if (obj.userData && obj.userData.conceptLabel && obj.material) obj.material.opacity = conceptualMode && !selectedMesh ? 0.46 : 0.18; });
+  synapseSparks.forEach((spark, i) => { const p = spark.userData.pair; const k = (spark.userData.offset + t * spark.userData.speed) % 1; const eased = k < .5 ? 2*k*k : 1 - Math.pow(-2*k+2,2)/2; spark.visible = adaptiveQuality.fps > 38 || i % 3 === 0; spark.position.lerpVectors(p.a, p.b, eased); });
+  document.body.classList.toggle('v3-focus', !!selectedMesh);
+  renderer.render(scene, camera);
+}
+
+function animate() {
+  animateThreeJS();
+}
+
+// Escáner de mano V3.4: silueta clara, palma visible, puntas destacadas y retículo estable.
+function dibujarEscanerMano(lms, w, h) {
+  canvasCtx.save();
+  canvasCtx.lineCap = 'round';
+  canvasCtx.lineJoin = 'round';
+
+  const palmIds = [0, 5, 9, 13, 17];
+  let cX = 0, cY = 0;
+  palmIds.forEach(i => { cX += lms[i].x; cY += lms[i].y; });
+  cX = (cX / palmIds.length) * w;
+  cY = (cY / palmIds.length) * h;
+  const pulse = 1 + Math.sin(performance.now() * 0.007) * 0.16;
+
+  // Halo suave detrás de la mano para separarla del mapa neural.
+  const halo = canvasCtx.createRadialGradient(cX, cY, 8, cX, cY, Math.max(72, w * 0.09));
+  halo.addColorStop(0, 'rgba(16,185,129,0.24)');
+  halo.addColorStop(0.45, 'rgba(34,211,238,0.10)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  canvasCtx.fillStyle = halo;
+  canvasCtx.beginPath();
+  canvasCtx.arc(cX, cY, Math.max(80, w * 0.10) * pulse, 0, Math.PI * 2);
+  canvasCtx.fill();
+
+  // Trazos negros externos + líneas cyan internas para máxima legibilidad.
+  canvasCtx.shadowBlur = 16;
+  canvasCtx.shadowColor = 'rgba(34,211,238,0.42)';
+  canvasCtx.lineWidth = Math.max(7, w / 145);
+  canvasCtx.strokeStyle = 'rgba(0,0,0,0.62)';
+  HAND_CONNECTIONS.forEach(conn => {
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(lms[conn[0]].x * w, lms[conn[0]].y * h);
+    canvasCtx.lineTo(lms[conn[1]].x * w, lms[conn[1]].y * h);
+    canvasCtx.stroke();
+  });
+  canvasCtx.lineWidth = Math.max(3.2, w / 330);
+  canvasCtx.strokeStyle = 'rgba(207,250,254,0.92)';
+  HAND_CONNECTIONS.forEach(conn => {
+    const a = lms[conn[0]], b = lms[conn[1]];
+    const grad = canvasCtx.createLinearGradient(a.x * w, a.y * h, b.x * w, b.y * h);
+    grad.addColorStop(0, 'rgba(34,211,238,0.92)');
+    grad.addColorStop(1, 'rgba(16,185,129,0.88)');
+    canvasCtx.strokeStyle = grad;
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(a.x * w, a.y * h);
+    canvasCtx.lineTo(b.x * w, b.y * h);
+    canvasCtx.stroke();
+  });
+
+  // Puntos: nudillos discretos, puntas grandes y numeradas por función visual.
+  lms.forEach((lm, idx) => {
+    const x = lm.x * w, y = lm.y * h;
+    const tip = FINGERTIPS.includes(idx);
+    canvasCtx.beginPath();
+    canvasCtx.arc(x, y, tip ? Math.max(7, w / 150) : Math.max(3.2, w / 430), 0, Math.PI * 2);
+    canvasCtx.fillStyle = tip ? 'rgba(34,211,238,0.98)' : 'rgba(236,253,245,0.78)';
+    canvasCtx.shadowBlur = tip ? 20 : 9;
+    canvasCtx.shadowColor = tip ? 'rgba(34,211,238,0.72)' : 'rgba(255,255,255,0.22)';
+    canvasCtx.fill();
+    canvasCtx.lineWidth = 1.4;
+    canvasCtx.strokeStyle = 'rgba(0,0,0,0.70)';
+    canvasCtx.stroke();
+  });
+
+  // Retículo de palma: el punto que realmente apunta al raycaster.
+  canvasCtx.shadowBlur = 22;
+  canvasCtx.shadowColor = 'rgba(16,185,129,0.78)';
+  canvasCtx.strokeStyle = 'rgba(16,185,129,0.96)';
+  canvasCtx.lineWidth = Math.max(2.4, w / 430);
+  canvasCtx.beginPath();
+  canvasCtx.arc(cX, cY, 18 * pulse, 0, Math.PI * 2);
+  canvasCtx.stroke();
+  canvasCtx.beginPath();
+  canvasCtx.moveTo(cX - 26, cY);
+  canvasCtx.lineTo(cX - 7, cY);
+  canvasCtx.moveTo(cX + 7, cY);
+  canvasCtx.lineTo(cX + 26, cY);
+  canvasCtx.moveTo(cX, cY - 26);
+  canvasCtx.lineTo(cX, cY - 7);
+  canvasCtx.moveTo(cX, cY + 7);
+  canvasCtx.lineTo(cX, cY + 26);
+  canvasCtx.stroke();
+  canvasCtx.fillStyle = 'rgba(236,253,245,0.96)';
+  canvasCtx.beginPath();
+  canvasCtx.arc(cX, cY, 4.5, 0, Math.PI * 2);
+  canvasCtx.fill();
+
+  // Línea de pinch entre pulgar e índice.
+  const thumb = lms[4], index = lms[8];
+  const pinchDist = Math.hypot((thumb.x - index.x) * (w / Math.max(h, 1)), thumb.y - index.y);
+  canvasCtx.lineWidth = Math.max(2, w / 520);
+  canvasCtx.strokeStyle = pinchDist < 0.08 ? 'rgba(250,204,21,0.96)' : 'rgba(250,204,21,0.38)';
+  canvasCtx.beginPath();
+  canvasCtx.moveTo(thumb.x * w, thumb.y * h);
+  canvasCtx.lineTo(index.x * w, index.y * h);
+  canvasCtx.stroke();
+
+  canvasCtx.restore();
+}
+
+function drawMinimalHand(lm, w, h) { dibujarEscanerMano(lm, w, h); }
+
+function palmCenter(lm) { const ids=[0,5,9,13,17]; return ids.reduce((p,i)=>({x:p.x+lm[i].x/ids.length,y:p.y+lm[i].y/ids.length,z:p.z+(lm[i].z||0)/ids.length}),{x:0,y:0,z:0}); }
+function dist(a,b) { return Math.hypot(a.x-b.x, a.y-b.y, (a.z||0)-(b.z||0)); }
+function isPinching(lm) { return dist(lm[4], lm[8]) < .075; }
+
+function raycastPalm(palm) {
+  const ndc = new THREE.Vector2(palm.x * 2 - 1, -(palm.y * 2 - 1));
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObjects(nodeMeshes, false)[0]?.object || null;
+}
+
+
+function dedosExtendidos(lms) {
+  return {
+    thumb: Math.abs(lms[4].x - lms[2].x) > 0.10,
+    index: lms[8].y < lms[6].y,
+    middle: lms[12].y < lms[10].y,
+    ring: lms[16].y < lms[14].y,
+    pinky: lms[20].y < lms[18].y,
+  };
+}
+
+function clasificarGesto(lms, isPinch) {
+  if (isPinch) return { tipo: 'PINCH · SELECCIÓN/ZOOM', abiertos: 2 };
+  const dedos = dedosExtendidos(lms);
+  const abiertos = Object.values(dedos).filter(Boolean).length;
+  if (abiertos >= 4) return { tipo: 'MANO ABIERTA · ALEJAR', abiertos };
+  if (abiertos === 2) return { tipo: 'DOS DEDOS · CAMBIAR CATEGORÍA', abiertos };
+  if (abiertos <= 1) return { tipo: 'MANO CERRADA · ACERCAR', abiertos };
+  return { tipo: 'DESPLAZAR · ROTAR', abiertos };
+}
+
+
+function setChromeHidden(hidden=true) {
+  chromeHidden = !!hidden;
+  document.body.classList.toggle('chrome-hidden', chromeHidden);
+  if (chromeHidden) {
+    if (menuHideTimer) clearTimeout(menuHideTimer);
+    if (hud) hud.classList.add('menu-collapsed');
+  }
+  const b = document.getElementById('btnCleanMode');
+  if (b) b.textContent = chromeHidden ? '◉' : '◌';
+}
+
+function mostrarMenuOpciones(origen='manual') {
+  if (!hud) return;
+  setChromeHidden(false);
+  hud.classList.remove('menu-collapsed');
+  menuVisible = true;
+  const arrow = document.getElementById('menu_arrow');
+  if (arrow) arrow.textContent = '‹';
+  programarAutoOcultarMenu();
+}
+
+function ocultarMenuOpciones() {
+  if (!hud) return;
+  hud.classList.add('menu-collapsed');
+  menuVisible = false;
+  const arrow = document.getElementById('menu_arrow');
+  if (arrow) arrow.textContent = '›';
+  if (menuHideTimer) clearTimeout(menuHideTimer);
+}
+
+function alternarMenuOpciones() {
+  if (chromeHidden) { setChromeHidden(false); mostrarMenuOpciones('boton'); return; }
+  if (hud && hud.classList.contains('menu-collapsed')) mostrarMenuOpciones('boton');
+  else setChromeHidden(true);
+}
+
+function programarAutoOcultarMenu() {
+  if (menuHideTimer) clearTimeout(menuHideTimer);
+  menuHideTimer = setTimeout(() => ocultarMenuOpciones(), 8000);
+}
+
+function detectarAperturaMenuPorPalma(palma) {
+  // V3.5.1: la mano NO abre menús. Solo controla neuronas/zoom/selección.
+  // Los menús se abren únicamente por botón o swipe táctil desde el borde.
+  return;
+}
+
+function mostrarMenuDerecho(origen='manual') {
+  const panel = document.getElementById('rightMenu');
+  if (!panel) return;
+  setChromeHidden(false);
+  panel.classList.remove('menu-collapsed-right');
+  const arrow = document.getElementById('right_menu_arrow');
+  if (arrow) arrow.textContent = '›';
+}
+
+function ocultarMenuDerecho() {
+  const panel = document.getElementById('rightMenu');
+  if (!panel) return;
+  panel.classList.add('menu-collapsed-right');
+  const arrow = document.getElementById('right_menu_arrow');
+  if (arrow) arrow.textContent = '‹';
+}
+
+function alternarMenuDerecho() {
+  const panel = document.getElementById('rightMenu');
+  if (!panel) return;
+  if (panel.classList.contains('menu-collapsed-right')) mostrarMenuDerecho('boton');
+  else ocultarMenuDerecho();
+}
+
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  updateConnectionRow('checkPwa', true, 'LISTA');
+  const st = document.getElementById('installState');
+  if (st) st.textContent = 'lista para instalar';
+});
+
+async function instalarPWA() {
+  const st = document.getElementById('installState');
+  if (!deferredInstallPrompt) {
+    if (st) st.textContent = 'usa menú Chrome: agregar a pantalla principal';
+    updateConnectionRow('checkPwa', true, 'MANUAL');
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+  if (st) st.textContent = choice?.outcome === 'accepted' ? 'instalada' : 'instalación cancelada';
+  deferredInstallPrompt = null;
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/service-worker.js')
+    .then(() => updateConnectionRow('checkPwa', true, 'OK'))
+    .catch(() => updateConnectionRow('checkPwa', false, 'FALLO'));
+} else {
+  updateConnectionRow('checkPwa', false, 'FALLO');
+}
+
+function actualizarHUDGesto(texto, modo='AR') {
+  const now = performance.now();
+  if (texto === lastGestureType && now - lastHudUpdateAt < 160) return;
+  lastHudUpdateAt = now;
+  const gestureEl = document.getElementById('gesture_state');
+  const cameraEl = document.getElementById('camera_state');
+  const meter = document.getElementById('gesture_meter_fill');
+  gestureStability = texto === lastGestureType ? Math.min(100, gestureStability + 8) : 22;
+  lastGestureType = texto;
+  if (gestureEl) gestureEl.innerHTML = `<span class="pulse-dot"></span> ${texto}`;
+  if (cameraEl) cameraEl.textContent = modo;
+  if (meter) meter.style.width = `${gestureStability}%`;
+}
+
+async function seleccionarNeurona(nodo) {
+  if (!nodo || !nodo.userData) return;
+  const note = nodo.userData.note || nodo.userData;
+  selectedMesh = nodo;
+  selectedTitle = note.title;
+  lastSelectionAt = performance.now();
+  cameraZTarget = 7.6;
+  brainScaleTarget = Math.max(brainScaleTarget, 1.34);
+  document.getElementById('detail_panel').classList.remove('hidden');
+  document.getElementById('detail_title').innerText = note.title || 'Neurona sin título';
+  document.getElementById('detail_text').innerText = note.snippet || 'Cargando lectura conceptual...';
+  document.getElementById('detail_links').innerText = String((note.links || []).length || 0);
+  document.getElementById('detail_path').innerText = (note.path || 'bóveda').split('/').slice(-2).join('/');
+  document.getElementById('detail_mode').innerText = note.category_label || 'V3';
+  document.getElementById('detail_badge').innerText = note.category_label || 'LECTURA';
+  openInfoPanel(note);
+  targetTitle.innerText = note.title || 'NEURONA';
+  targetSnippet.innerText = 'Leyendo detalle conceptual de la bóveda...';
+
+  try {
+    if (!noteDetailsCache.has(note.title)) {
+      const res = await fetch(`/api/notes/${encodeURIComponent(note.title)}`, { cache: 'no-store' });
+      if (res.ok) noteDetailsCache.set(note.title, await res.json());
+    }
+    const detail = noteDetailsCache.get(note.title);
+    if (detail && selectedTitle === note.title) {
+      const raw = (detail.raw_preview || detail.snippet || note.snippet || '').replace(/\s+/g, ' ').trim();
+      const texto = raw.slice(0, 520) + (raw.length > 520 ? '…' : '');
+      document.getElementById('detail_text').innerText = texto || 'Nota sin contenido visible.';
+      document.getElementById('detail_badge').innerText = 'LECTURA';
+      targetSnippet.innerText = texto.slice(0, 180) + (texto.length > 180 ? '…' : '');
+      const pd = document.getElementById('panelDescription'); if (pd) pd.textContent = texto || pd.textContent;
+    }
+  } catch (err) {
+    console.warn('No se pudo cargar detalle de nota:', err);
+  }
+}
+
+function aplicarGestosContinuos(lms, gesto, palma) {
+  if (!camera || !brainGroup) return;
+  if (gesto.tipo.startsWith('MANO ABIERTA')) {
+    brainScaleTarget = Math.max(BRAIN_SCALE_MIN, brainScaleTarget - 0.026);
+    cameraZTarget = Math.min(15.5, cameraZTarget + 0.026);
+  } else if (gesto.tipo.startsWith('MANO CERRADA')) {
+    brainScaleTarget = Math.min(BRAIN_SCALE_MAX, brainScaleTarget + 0.034);
+    cameraZTarget = Math.max(7.0, cameraZTarget - 0.035);
+  } else if (gesto.tipo.startsWith('DOS DEDOS')) {
+    siguienteCategoriaPorGesto();
+  } else if (lastPalmForGesture) {
+    const dx = palma.x - lastPalmForGesture.x;
+    const dy = palma.y - lastPalmForGesture.y;
+    if (Math.abs(dx) > 0.006) targetRotation.y += dx * 1.9;
+    if (Math.abs(dy) > 0.006) targetRotation.x += dy * 1.25;
+  }
+  lastPalmForGesture = { x: palma.x, y: palma.y };
+}
+
+function procesarInteraccion(lms, w, h, aspect) {
+  const thumb = lms[4], index = lms[8];
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+  const isPinch = Math.hypot((thumb.x - index.x) * safeAspect, thumb.y - index.y) < 0.08;
+
+  // Calcular centro de la palma en formato normalizado para el Raycaster 3D.
+  const palmasIdx = [0, 5, 9, 13, 17];
+  let pX = 0, pY = 0;
+  palmasIdx.forEach(i => { pX += lms[i].x; pY += lms[i].y; });
+  pX /= palmasIdx.length;
+  pY /= palmasIdx.length;
+  const palma = { x: pX, y: pY, z: 0 };
+  const ndcX = (pX * 2) - 1;
+  const ndcY = -(pY * 2) + 1;
+
+  // Lanzar rayo virtual desde el centro de tu mano hacia el mapa 3D.
+  raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+  const intersecciones = raycaster.intersectObjects(neurons, false);
+
+  if (intersecciones.length > 0) {
+    // Estamos apuntando a una nota.
+    const nodo = intersecciones[0].object;
+    activeMesh = nodo;
+    targetTitle.innerText = nodo.userData.title;
+    targetSnippet.innerText = nodo.userData.snippet || 'Sin extracto disponible.';
+  } else {
+    // No apuntamos a nada.
+    activeMesh = null;
+    targetTitle.innerText = 'ESCANEO LIBRE';
+    targetSnippet.innerText = 'Apuntando al vacío...';
+  }
+
+  const gesto = clasificarGesto(lms, isPinch);
+  actualizarHUDGesto(gesto.tipo, `CAM · ${gesto.abiertos} DEDOS`);
+  detectarAperturaMenuPorPalma(palma);
+  aplicarGestosContinuos(lms, gesto, palma);
+
+  // Lógica de rotación y selección al pellizcar.
+  if (isPinch) {
+    if (activeMesh && performance.now() - lastSelectionAt > 900) seleccionarNeurona(activeMesh);
+    const pxActual = (thumb.x + index.x) / 2;
+    const pyActual = (thumb.y + index.y) / 2;
+
+    if (!estadoGestos.isDragging) {
+      estadoGestos.isDragging = true;
+      estadoGestos.lastRotX = pxActual;
+      estadoGestos.lastRotY = pyActual;
+    } else {
+      const dx = pxActual - estadoGestos.lastRotX;
+      const dy = pyActual - estadoGestos.lastRotY;
+      if (brainGroup) {
+        brainGroup.rotation.y += dx * 5.0;
+        brainGroup.rotation.x += dy * 5.0;
+        brainScaleTarget = Math.max(BRAIN_SCALE_MIN, Math.min(BRAIN_SCALE_MAX, brainScaleTarget + (-dy * 2.4)));
+        targetRotation.y = brainGroup.rotation.y;
+        targetRotation.x = brainGroup.rotation.x;
+      }
+      estadoGestos.lastRotX = pxActual;
+      estadoGestos.lastRotY = pyActual;
+    }
+  } else {
+    estadoGestos.isDragging = false;
+    lastPinch = null;
+  }
+}
+
+function onResults(results) {
+  document.getElementById('loadingScreen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  const videoEl = document.getElementById('input_video');
+  const canvasEl = document.getElementById('video_canvas');
+  const w = canvasEl.width = videoEl.videoWidth || videoCanvas.width;
+  const h = canvasEl.height = videoEl.videoHeight || videoCanvas.height;
+  const aspect = w / h;
+  if (camera && Number.isFinite(aspect) && aspect > 0 && Math.abs(camera.aspect - aspect) > 0.01) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+  }
+  canvasCtx.clearRect(0, 0, w, h);
+
+  canvasCtx.save();
+  canvasCtx.scale(-1, 1);
+  canvasCtx.translate(-w, 0);
+  if (results.image) canvasCtx.drawImage(results.image, 0, 0, w, h);
+  canvasCtx.fillStyle = 'rgba(0,0,0,.20)'; canvasCtx.fillRect(0,0,w,h);
+  canvasCtx.restore();
+
+  const hands = results.multiHandLandmarks || [];
+  if (hands.length > 0) {
+    document.body.classList.add('hand-overlay-soft');
+    const hc = document.getElementById('handCard'); if (hc) hc.classList.remove('hidden');
+    const invertidos = hands[0].map(lm => ({ x: 1 - lm.x, y: lm.y, z: lm.z })); // Espejo manual
+    dibujarEscanerMano(invertidos, w, h);
+    procesarInteraccion(invertidos, w, h, aspect);
+  } else {
+    activeMesh = null;
+    estadoGestos.isDragging = false;
+    lastPinch = null;
+    lastPalmForGesture = null;
+    document.body.classList.remove('hand-overlay-soft');
+    actualizarHUDGesto('GESTO: ESPERA', 'CAM · BUSCANDO MANO');
+  }
+}
+
+function mostrarCamaraActiva() {
+  startScreen.style.opacity = 0;
+  setTimeout(() => startScreen.classList.add('hidden'), 250);
+  loadingScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  // V3.5.1: no abrir menús automáticamente al iniciar cámara.
+}
+
+function dibujarCamaraFallback(videoEl) {
+  if (!videoEl || videoEl.readyState < 2) return;
+  const w = videoCanvas.width = videoEl.videoWidth || videoCanvas.width || innerWidth;
+  const h = videoCanvas.height = videoEl.videoHeight || videoCanvas.height || innerHeight;
+  canvasCtx.clearRect(0, 0, w, h);
+  canvasCtx.save();
+  canvasCtx.scale(-1, 1);
+  canvasCtx.translate(-w, 0);
+  canvasCtx.drawImage(videoEl, 0, 0, w, h);
+  canvasCtx.fillStyle = 'rgba(0,0,0,.20)';
+  canvasCtx.fillRect(0, 0, w, h);
+  canvasCtx.restore();
+}
+
+function timeoutPromise(ms) {
+  return new Promise((_, reject) => setTimeout(() => reject(new Error('mediapipe_timeout')), ms));
+}
+
+function iniciarLoopCamara(videoEl) {
+  if (frameLoopStarted) return;
+  frameLoopStarted = true;
+  mostrarCamaraActiva();
+
+  async function procesarFrame() {
+    if (videoEl.readyState >= 2) {
+      // Siempre dibujamos la cámara primero: si MediaPipe tarda, la app no queda pegada.
+      dibujarCamaraFallback(videoEl);
+      adaptiveQuality.cameraTick = (adaptiveQuality.cameraTick || 0) + 1;
+      const shouldAnalyzeHand = adaptiveQuality.cameraTick % adaptiveQuality.cameraEvery === 0;
+      if (mediaPipeHands && shouldAnalyzeHand && !mediaPipeBusy && mediaPipeTimeouts < 3) {
+        mediaPipeBusy = true;
+        try {
+          await Promise.race([mediaPipeHands.send({ image: videoEl }), timeoutPromise(1200)]);
+          mediaPipeTimeouts = 0;
+        } catch (err) {
+          mediaPipeTimeouts += 1;
+          targetTitle.innerText = 'CÁMARA ACTIVA';
+          targetSnippet.innerText = mediaPipeTimeouts >= 3
+            ? 'Escáner de mano pausado por lentitud. La cámara y el mapa siguen activos.'
+            : 'Inicializando escáner de mano...';
+          console.warn('MediaPipe frame skipped:', err);
+        } finally {
+          mediaPipeBusy = false;
+        }
+      }
+    }
+    requestAnimationFrame(procesarFrame);
+  }
+  requestAnimationFrame(procesarFrame);
+}
+
+async function playVideoSinBloquear(videoEl) {
+  try {
+    await Promise.race([videoEl.play(), timeoutPromise(1200)]);
+  } catch (err) {
+    console.warn('video.play no confirmó a tiempo; continúo con el stream activo:', err);
+  }
+}
+
+async function esperarVideoListo(videoEl) {
+  if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) return;
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    videoEl.onloadedmetadata = finish;
+    videoEl.onloadeddata = finish;
+    setTimeout(finish, 1500);
+  });
+}
+
+
+function anunciarEstado(texto) {
+  if (commandState) commandState.textContent = texto;
+  console.info('[NeuroSync]', texto);
+}
+
+function enfocarTitulo(title) {
+  if (!title) return false;
+  const exact = nodeByTitle.get(title);
+  let mesh = exact;
+  if (!mesh) {
+    const low = title.toLowerCase();
+    mesh = nodeMeshes.find(n => String(n.userData.title || '').toLowerCase().includes(low));
+  }
+  if (!mesh) return false;
+  selectedMesh = mesh;
+  activeMesh = mesh;
+  brainScaleTarget = Math.max(brainScaleTarget, 1.25);
+  targetRotation.y += 0.35;
+  seleccionarNeurona(mesh);
+  return true;
+}
+
+async function ejecutarComandoLocal(texto) {
+  const clean = String(texto || '').trim();
+  if (!clean) return;
+  if (commandState) commandState.textContent = `procesando: ${clean}`;
+  let data = null;
+  try {
+    const res = await fetch('/api/chat-command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: clean }),
+    });
+    if (res.ok) data = await res.json();
+  } catch (err) { console.warn('chat-command api no disponible', err); }
+
+  const low = clean.toLowerCase();
+  const action = data?.action || (low.includes('acerc') ? 'zoom_in' : low.includes('alej') ? 'zoom_out' : low.includes('cerr') ? 'clear' : 'chat');
+  if (action === 'hide_chrome') {
+    setChromeHidden(true);
+    anunciarEstado('Barra oculta.');
+  } else if (action === 'show_chrome') {
+    setChromeHidden(false);
+    mostrarMenuOpciones('boton');
+    anunciarEstado('Opciones visibles.');
+  } else if (action === 'performance_mode') {
+    document.body.classList.add('performance-mode');
+    adaptiveQuality.cameraEvery = 3;
+    adaptiveQuality.dpr = Math.min(adaptiveQuality.dpr, 1.0);
+    if (renderer) renderer.setPixelRatio(adaptiveQuality.dpr);
+    targetTitle.innerText = 'MODO FLUIDO';
+    targetSnippet.innerText = 'Render optimizado: menos efectos, más FPS y respuesta más rápida.';
+    anunciarEstado('Modo fluido activado.');
+  } else if (action === 'concept_map_mode') {
+    conceptualMode = true;
+    aplicarFiltroCategoria(activeCategory);
+    targetTitle.innerText = 'MAPA CONCEPTUAL MEJORADO';
+    targetSnippet.innerText = 'Categorías, etiquetas y conexiones resaltadas para leer mejor la red neuronal.';
+    anunciarEstado('Mapa conceptual mejorado.');
+  } else if (action === 'create_task') {
+    targetTitle.innerText = 'TAREA CREADA EN BORRADOR';
+    targetSnippet.innerText = 'Acción instantánea local: tarea preparada desde la neurona seleccionada.';
+    anunciarEstado('Tarea creada en borrador.');
+  } else if (action === 'open_whatsapp') {
+    window.open('https://wa.me/?text=' + encodeURIComponent('Hola, te comparto NeuroSync: segundo cerebro digital para clientes, proyectos, documentos, IA y automatizaciones.'), '_blank');
+    anunciarEstado('Abriendo WhatsApp.');
+  } else if (action === 'back') {
+    aplicarFiltroCategoria('all');
+    selectedMesh = null; activeMesh = null; cameraZTarget = 12.5;
+    anunciarEstado('Volviendo a la vista general.');
+  } else if (action === 'close_panel') {
+    closeInfoPanel();
+    anunciarEstado('Panel cerrado.');
+  } else if (action === 'enterprise_mode') {
+    toggleEnterpriseMode();
+    anunciarEstado('Modo empresa activo.');
+  } else if (action === 'filter_category' && data?.category) {
+    aplicarFiltroCategoria(data.category);
+    anunciarEstado(`Mostrando ${data.category_label || 'categoría'}.`);
+  } else if (action === 'zoom_in') {
+    brainScaleTarget = Math.min(BRAIN_SCALE_MAX, brainScaleTarget + 0.55);
+    anunciarEstado('Acercando el mapa neuronal.');
+  } else if (action === 'zoom_out') {
+    brainScaleTarget = Math.max(BRAIN_SCALE_MIN, brainScaleTarget - 0.55);
+    anunciarEstado('Minimizando el mapa neuronal.');
+  } else if (action === 'rotate') {
+    targetRotation.y += 0.8;
+    anunciarEstado('Rotando el cerebro holográfico.');
+  } else if (action === 'clear') {
+    selectedMesh = null;
+    activeMesh = null;
+    document.getElementById('detail_panel').classList.add('hidden');
+    closeInfoPanel();
+    cameraZTarget = 12.5;
+    anunciarEstado('Cerrando lectura neuronal.');
+  } else if (action === 'show_note' && data?.matched_title && enfocarTitulo(data.matched_title)) {
+    anunciarEstado(`Mostrando neurona ${data.matched_title}.`);
+  } else {
+    const sample = BOVEDA_DATA.slice(0, 3).map(n => n.title).join(', ');
+    anunciarEstado('Comando recibido. Puedes decir: acercar, alejar, cerrar, rotar, o mostrar una neurona por su nombre.');
+    targetSnippet.innerText = `Comando: ${clean}. Ejemplos de neuronas: ${sample}`;
+  }
+  if (commandState) commandState.textContent = data?.reply || `comando procesado: ${clean}`;
+}
+
+
+async function ejecutarComandoLocalInput(textoForzado=null) {
+  const input = document.getElementById('localCommand');
+  const text = textoForzado ?? (input ? input.value : '');
+  if (String(text).trim()) {
+    await ejecutarComandoLocal(text);
+    if (input && !textoForzado) input.value = '';
+    // Mantener estado del menú elegido por el usuario; no auto-abrir.
+  }
+}
+
+async function start() {
+  const videoEl = document.getElementById('input_video');
+  try {
+    btnStart.disabled = true;
+    loadingScreen.classList.remove('hidden');
+    updateLoadingDetail('ejecutando comando de inicio local…');
+    console.info('NeuroSync start command: bash /data/user/0/com.hermesagent.android/files/home/FabrickAgentVault/activar_neurosync_ar.sh');
+    updateConnectionRow('checkServer', true, 'OK');
+    updateLoadingDetail('cargando bóveda local…');
+    await loadGraph();
+    initThree();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Chrome no expone getUserMedia en esta página. Abre exactamente http://127.0.0.1:8765/');
+    }
+
+    updateLoadingDetail('pidiendo permiso de cámara…');
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } },
+      audio: false,
+    });
+    videoEl.setAttribute('playsinline', 'true');
+    videoEl.muted = true;
+    videoEl.srcObject = stream;
+    mostrarCamaraActiva();
+    targetTitle.innerText = 'CÁMARA CONECTADA';
+    actualizarHUDGesto('CÁMARA HD · INICIANDO', 'CAM · HD');
+    targetSnippet.innerText = 'Activando vista previa...';
+    iniciarLoopCamara(videoEl);
+    await esperarVideoListo(videoEl);
+    await playVideoSinBloquear(videoEl);
+    targetTitle.innerText = 'CÁMARA ACTIVA';
+    targetSnippet.innerText = 'Mapa listo. Usa barras laterales por swipe o comandos escritos: Abrir clientes, Mostrar proyectos, Buscar Luna Nails, Mostrar ventas.';
+
+    // MediaPipe se conecta en segundo plano. Si falla o tarda, la cámara no se congela.
+    updateLoadingDetail('monitoreando cámara y mano…');
+    try {
+      if (typeof Hands === 'undefined') throw new Error('MediaPipe Hands no cargó desde CDN');
+      mediaPipeHands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+      mediaPipeHands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.50, minTrackingConfidence: 0.50 });
+      mediaPipeHands.onResults(onResults);
+      updateConnectionRow('checkCamera', true, 'OK');
+      updateLoadingDetail('cámara ok · escáner de mano listo');
+    } catch (mpErr) {
+      console.warn(mpErr);
+      mediaPipeHands = null;
+      updateConnectionRow('checkCamera', false, 'FALLO');
+      updateLoadingDetail('cámara ok · mediapipe no disponible');
+      targetSnippet.innerText = 'La cámara y el mapa funcionan. MediaPipe no cargó; revisa conexión a internet/CDN y recarga.';
+    }
+  } catch (err) {
+    console.error(err);
+    alert('No se pudo iniciar la cámara AR: ' + (err.message || err));
+    loadingScreen.classList.add('hidden');
+    btnStart.disabled = false;
+    frameLoopStarted = false;
+    updateConnectionRow('checkCamera', false, 'FALLO');
+    updateLoadingDetail('error cámara: ' + (err.message || err));
+  }
+}
+
+window.addEventListener('resize', resize);
+btnStart.addEventListener('click', start);
+const btnLocalCommand = document.getElementById('btnLocalCommand');
+const localCommand = document.getElementById('localCommand');
+if (btnLocalCommand) btnLocalCommand.addEventListener('click', () => ejecutarComandoLocalInput());
+if (localCommand) localCommand.addEventListener('keydown', e => { if (e.key === 'Enter') ejecutarComandoLocalInput(); });
+document.querySelectorAll('.command-chip[data-command], .side-action[data-command]').forEach(btn => {
+  btn.addEventListener('click', () => ejecutarComandoLocalInput(btn.dataset.command || btn.textContent));
+});
+document.querySelectorAll('.side-action[data-cat]').forEach(btn => btn.addEventListener('click', () => aplicarFiltroCategoria(btn.dataset.cat)));
+const btnRightMenuToggle = document.getElementById('btnRightMenuToggle');
+if (btnRightMenuToggle) btnRightMenuToggle.addEventListener('click', alternarMenuDerecho);
+const btnInstallApp = document.getElementById('btnInstallApp');
+if (btnInstallApp) btnInstallApp.addEventListener('click', instalarPWA);
+const btnCloseInfo = document.getElementById('btnCloseInfo');
+if (btnCloseInfo) btnCloseInfo.addEventListener('click', closeInfoPanel);
+const btnEmpresa = document.getElementById('btnEmpresa');
+if (btnEmpresa) btnEmpresa.addEventListener('click', toggleEnterpriseMode);
+const btnMenuToggle = document.getElementById('btnMenuToggle');
+if (btnMenuToggle) btnMenuToggle.addEventListener('click', alternarMenuOpciones);
+const btnCleanMode = document.getElementById('btnCleanMode');
+if (btnCleanMode) btnCleanMode.addEventListener('click', () => setChromeHidden(!chromeHidden));
+document.addEventListener('touchstart', (e) => { const t=e.touches && e.touches[0]; if (!t) return; touchStartX=t.clientX; touchStartY=t.clientY; }, { passive:true });
+document.addEventListener('touchend', (e) => { const t=e.changedTouches && e.changedTouches[0]; if (!t) return; const dx=t.clientX-touchStartX; const dy=Math.abs(t.clientY-touchStartY); if (dy > 120 || Math.abs(dx) < 80) return; if (touchStartX < 90 && dx > 0) { mostrarMenuOpciones('swipe-derecha'); ocultarMenuDerecho(); } else if (touchStartX > innerWidth - 90 && dx < 0) { mostrarMenuDerecho('swipe-izquierda'); ocultarMenuOpciones(); } else if (dx < -110) ocultarMenuOpciones(); else if (dx > 110) ocultarMenuDerecho(); }, { passive:true });
+loadGraph().catch(err => { apiStatus.textContent = 'api no disponible: ' + err.message; });
+resize();
+</script>
+</body>
+</html>

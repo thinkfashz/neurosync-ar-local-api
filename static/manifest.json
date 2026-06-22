@@ -1,0 +1,19 @@
+{
+  "name": "NeuroSync AR",
+  "short_name": "NeuroSync",
+  "description": "Segundo cerebro digital visual para Fabrick-Hermes.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#050807",
+  "theme_color": "#050807",
+  "icons": [
+    {
+      "src": "/static/icons/neurosync.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
